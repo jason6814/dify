@@ -1,0 +1,40 @@
+identity:
+  name: "baidu_web_search"
+  author: "lirenyu01"
+  label:
+    en_US: "Baidu Web Search"
+    zh_Hans: "百度搜索"
+description:
+  human:
+    en_US: "Tool for searching the web using Baidu's search API"
+    zh_Hans: "使用百度网页搜索API的工具"
+  llm: "Tool for performing web searches using Baidu's search engine"
+parameters:
+  - name: query
+    type: string
+    required: true
+    label:
+      en_US: Search query
+      zh_Hans: 搜索查询
+    human_description:
+      en_US: "Search query keywords or phrases to specify the content to be searched"
+      zh_Hans: "搜索查询关键词或短语"
+    llm_description: "Supports natural language queries with multiple keywords. Construct optimized search queries based on user intent following best practices for web search."
+    form: llm
+
+  - name: resource_type_filter
+    type: array
+    required: false
+    item_type: object
+    default: '[{"type": "web", "top_k": 10}]'
+    label:
+      en_US: Resource filter
+      zh_Hans: 资源过滤
+    human_description:
+      en_US: "The top_k range for each resource type (web, image, video, etc.) is 1~10."
+      zh_Hans: "每种资源类型（web、image、video等）的top_k取值范围为1~10。"
+
+    form: llm
+extra:
+  python:
+    source: tools/web_search.py

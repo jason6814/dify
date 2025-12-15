@@ -1,0 +1,77 @@
+identity:
+  name: "smart_search"
+  author: "lirenyu01"
+  label:
+    en_US: "Smart Search"
+    zh_Hans: "智能搜索生成"
+description:
+  human:
+    en_US: "Tool for intelligent semantic search with AI-enhanced results"
+    zh_Hans: "提供AI增强的智能语义搜索工具"
+  llm: "Performs intelligent semantic search with AI-enhanced understanding"
+parameters:
+  - name: query
+    type: string
+    required: true
+    label:
+      en_US: Search query
+      zh_Hans: 搜索查询
+    human_description:
+      en_US: "Search query keywords or phrases."
+      zh_Hans: "搜索查询关键词或短语"
+    form: llm
+
+  - name: model
+    type: string
+    required: false
+    label:
+      en_US: Model selection
+      zh_Hans: 模型选择
+    human_description:
+      en_US: "Specify the model for result summarization (e.g. \"ERNIE-3.5-8K\"). Model list: https://cloud.baidu.com/doc/qianfan/s/rmh4stp0j"
+      zh_Hans: "指定用于结果总结的模型（如\"ERNIE-3.5-8K\"）选择模型可前往：https://cloud.baidu.com/doc/qianfan/s/rmh4stp0j"
+    form: llm
+
+  - name: temperature
+    type: number
+    required: false
+    default: 0.8
+    min: 0
+    max: 1.0
+    label:
+      en_US: Temperature
+      zh_Hans: 随机性控制
+    human_description:
+      en_US: "Controls output randomness, range 0-1.0, default 0.8"
+      zh_Hans: "输出随机性控制，范围0-1.0，默认0.8"
+    form: llm
+
+  - name: top_p
+    type: number
+    required: false
+    default: 0.8
+    min: 0
+    max: 1.0
+    label:
+      en_US: Top-P
+      zh_Hans: 多样性控制
+    human_description:
+      en_US: "Controls output diversity, range 0-1.0, default 0.8"
+      zh_Hans: "多样性控制，范围0-1.0，默认0.8"
+    form: llm
+
+  - name: resource_type_filter
+    type: array
+    required: false
+    item_type: object
+    default: '[{"type": "web", "top_k": 10}]'
+    label:
+      en_US: Resource filter
+      zh_Hans: 资源过滤
+    human_description:
+      en_US: "The top_k range for each resource type (web, image, video, etc.) is 1~10."
+      zh_Hans: "每种资源类型（web、image、video等）的top_k取值范围为1~10。"
+    form: llm
+extra:
+  python:
+    source: tools/smart_search.py
