@@ -1,12 +1,14 @@
-POST /gnmis/prfunc/save 返回 500，是应用抛出了异常；具体原因要看 server.log 里的那段堆栈。请在 app 节点上执行：
+# app01
+grep -n 'Request processing failed\|Servlet.service()\|Not a directory\|NullPointerException\|Lock wait timeout' \
+  /opt/bes/node_uatapp01/instances/gnmis_ins01/logs/server.log | tail -20
+
+# app02（路径由你 ls 确认）
+ls -d /opt/bes/node_uatapp*/instances/*/logs
+grep -n 'Request processing failed\|Servlet.service()\|Not a directory\|NullPointerException\|Lock wait timeout' \
+  /opt/bes/node_uatapp02/instances/gnmis_ins02/logs/server.log 2>/dev/null | tail -20
+找到行号后（例如 15460）：
 
 bash
 
 
-grep -n 'SEVERE\|Exception\|ERROR' /opt/bes/node_uatapp01/instances/gnmis_ins01/logs/server.log | tail -20
-找到最后一条错误所在的行号，然后用下面命令查看它附近的内容：
-
-bash
-
-
-sed -n '<行号-5>,<行号+40>p' /opt/bes/node_uatapp01/instances/gnmis_ins01/logs/server.log
+sed -n '15440,15510p' /opt/bes/node_uatapp01/instances/gnmis_ins01/logs/server.log
