@@ -1,14 +1,6 @@
-# app01
-grep -n 'Request processing failed\|Servlet.service()\|Not a directory\|NullPointerException\|Lock wait timeout' \
-  /opt/bes/node_uatapp01/instances/gnmis_ins01/logs/server.log | tail -20
+SHOW CREATE TABLE attachment;
 
-# app02（路径由你 ls 确认）
-ls -d /opt/bes/node_uatapp*/instances/*/logs
-grep -n 'Request processing failed\|Servlet.service()\|Not a directory\|NullPointerException\|Lock wait timeout' \
-  /opt/bes/node_uatapp02/instances/gnmis_ins02/logs/server.log 2>/dev/null | tail -20
-找到行号后（例如 15460）：
-
-bash
-
-
-sed -n '15440,15510p' /opt/bes/node_uatapp01/instances/gnmis_ins01/logs/server.log
+SELECT INDEX_NAME, COLUMN_NAME, SEQ_IN_INDEX, NON_UNIQUE
+FROM information_schema.statistics
+WHERE table_schema = DATABASE() AND table_name = 'attachment'
+ORDER BY INDEX_NAME, SEQ_IN_INDEX;
