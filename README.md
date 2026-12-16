@@ -1,1 +1,6 @@
-https://10.164.30.93/gnmis/document/pdf/2832014-183fc7a0-b74c-4045-b023-25ca97272e37/0
+# 最可靠：該進程正在寫的檔案
+ls -l /proc/<pid>/fd 2>/dev/null | grep -i '\.log'
+# 或者
+lsof -p <pid> 2>/dev/null | grep -i log
+# 冇 lsof 就：
+find /proc/<pid>/fd -maxdepth 1 -type l -printf '%l\n' 2>/dev/null | grep -i log
