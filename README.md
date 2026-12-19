@@ -1,2 +1,2 @@
-hostname
-pcs status --full | grep -E '^ *\* (broadcast|fax|td_fax|weather|ftpmain)'
+free -m
+ps -eo pid,user,rss,%mem,etimes,args --sort=-rss | head -n 30 | cut -c1-240
