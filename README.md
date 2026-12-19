@@ -1,5 +1,5 @@
-cat /proc/pressure/memory
-vmstat 1 10
-ps -eo pid,rss,%mem,args --sort=-rss | head -n 15 | cut -c1-220
-dmesg -T | grep -iE 'out of memory|oom-kill|killed process' | tail -n 20
-pcs status --full
+JH=/usr/local/bisheng-jdk-21.0.12   # 若进程用 21.0.8，则改路径
+PID=<现场PID>
+$JH/bin/jcmd $PID VM.flags | tr ' ' '\n' | grep -E 'MaxHeapSize|InitialHeapSize'
+$JH/bin/jstat -gcutil $PID 1000 5
+$JH/bin/jcmd $PID GC.heap_info
