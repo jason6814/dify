@@ -1,1 +1,2 @@
-top -b -n1 -p 3319,2762
+hostname
+pcs status --full | grep -E '^ *\* (broadcast|fax|td_fax|weather|ftpmain)'
