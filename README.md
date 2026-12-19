@@ -10,3 +10,9 @@ for p in 1240819 1544 3629; do
   $JCMD $p VM.flags | tr ' ' '\n' | grep -E 'MaxHeapSize|InitialHeapSize'
   echo
 done
+
+
+
+ss -lntp | grep -E ':18080|:18081'
+pcs status --full | grep -E 'broadcast|fax|weather|ftpmain|td_fax'
+pgrep -af 'axis2_jdk21_ins01|FaxTDClient'
