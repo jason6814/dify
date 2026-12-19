@@ -1,5 +1,5 @@
-for i in $(seq 1 20); do
-  date '+%F %T'
-  free -m | awk 'NR==2{printf "used=%s MiB  available=%s MiB\n",$3,$7}'
-  sleep 3
-done
+cat /proc/pressure/memory
+vmstat 1 10
+ps -eo pid,rss,%mem,args --sort=-rss | head -n 15 | cut -c1-220
+dmesg -T | grep -iE 'out of memory|oom-kill|killed process' | tail -n 20
+pcs status --full
