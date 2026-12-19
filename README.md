@@ -1,3 +1,12 @@
-free -m
+JCMD=/usr/local/bisheng-jdk-21.0.12/bin/jcmd
+JSTAT=/usr/local/bisheng-jdk-21.0.12/bin/jstat
 
-ps -o pid,user,rss,%mem,etimes,comm -p 1240819,3629,1544,4273,3319,1242747,2729,2762,2732 --sort=-rss
+for p in 1240819 1544 3629; do
+  echo "================ PID $p ================"
+  $JSTAT -gcutil $p 1000 3
+  echo
+  $JCMD $p GC.heap_info | head -n 15
+  echo
+  $JCMD $p VM.flags | tr ' ' '\n' | grep -E 'MaxHeapSize|InitialHeapSize'
+  echo
+done
