@@ -1,1 +1,1 @@
-jcmd -l | grep -E 'updateTodayPR|ftpmainV2'
+top -b -n1 -p 3319,2762
