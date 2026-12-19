@@ -1,2 +1,5 @@
-app01：grep -v '^#' /etc/logrotate.conf | sed '/^$/d'（看全局默认 weekly/rotate）。
-app01：ls -la /opt/bes/node_prdapp01/instances/gnmis_ins01/logs/ | head（看 BES 日志有没有自己轮转）。
+for i in $(seq 1 20); do
+  date '+%F %T'
+  free -m | awk 'NR==2{printf "used=%s MiB  available=%s MiB\n",$3,$7}'
+  sleep 3
+done
