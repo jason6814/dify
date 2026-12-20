@@ -1,6 +1,9 @@
-JCMD=/usr/local/bisheng-jdk-21.0.12/bin/jcmd
 JSTAT=/usr/local/bisheng-jdk-21.0.12/bin/jstat
+JCMD=/usr/local/bisheng-jdk-21.0.12/bin/jcmd
 
-$JCMD 4795 GC.class_histogram | head -n 30
-$JCMD 4795 GC.class_histogram | grep -Ei 'DriverInfo|mysql\.cj\.jdbc\.Driver' | head
-$JSTAT -gc 4795 1000 5
+for p in 2986 3157; do
+  echo "===== PID $p ====="
+  $JSTAT -gcutil $p 1000 5
+  $JCMD $p GC.heap_info | head -n 10
+  $JCMD $p GC.class_histogram | head -n 20
+done
