@@ -88,3 +88,20 @@ if len(sums) > 1:
     for d, cls, pid in sorted(res, reverse=True):
         print(f"{cls:28s} pid {pid:6s} dPSS {d:+6.1f} MiB")
 PY
+
+
+
+
+
+
+
+
+
+
+JCMD=/usr/local/bisheng-jdk-21.0.12/bin/jcmd
+JSTAT=/usr/local/bisheng-jdk-21.0.12/bin/jstat
+P=$(/usr/local/bisheng-jdk-21.0.12/bin/jcmd -l | awk '$2=="com.bes.enterprise.startup.ASMain" {print $1; exit}')
+echo "ASMain PID=$P"
+ps -o pid,rss,%mem,etimes -p "$P"
+$JSTAT -gcutil "$P" 1000 3
+$JCMD "$P" GC.heap_info | head -n 10
