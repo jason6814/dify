@@ -29,10 +29,8 @@ cut -d, -f2,3 "$OUT/java.csv" | sort -u
 
 
 
-JSTAT=/usr/local/bisheng-jdk-21.0.12/bin/jstat
-JCMD=/usr/local/bisheng-jdk-21.0.12/bin/jcmd
-$JSTAT -gcutil 3155 1000 5
-$JCMD 3155 GC.heap_info | head -n 10
+/usr/local/bisheng-jdk-21.0.12/bin/jstat -gcutil 3155 1000 5
+/usr/local/bisheng-jdk-21.0.12/bin/jcmd 3155 GC.heap_info | head -n 10
 
 
 
