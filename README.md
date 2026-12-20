@@ -11,3 +11,12 @@ awk -v total="$TOTAL" '{
 
 top10:
 ps -eo pid,user,rss,%mem,args --sort=-rss | head -n 11 | cut -c1-200
+
+JCMD=/usr/local/bisheng-jdk-21.0.12/bin/jcmd
+$JCMD -l | while read -r p cls rest; do
+  [ -d "/proc/$p" ] || continue
+  rss=$(ps -o rss= -p "$p" | tr -d ' ')
+  pm=$(ps -o %mem= -p "$p" | tr -d ' ')
+  usr=$(ps -o user= -p "$p" | tr -d ' ')
+  [ -n "$rss" ] && printf "%s %-10s %8.1f MiB %5s %s\n" "$p" "$usr" "$(awk -v r=$rss 'BEGIN{print r/1024}')" "$pm" "$cls"
+done | sort -k3 -nr | head -n 15
