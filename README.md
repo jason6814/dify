@@ -28,71 +28,79 @@ OUT=$(cat /var/tmp/uat-mem-attrib.latest)
 cut -d, -f2,3 "$OUT/java.csv" | sort -u
 
 
-python3 - <<'PY' | tee /var/tmp/uat-final-summary.txt
+python3 - <<'PY'
 import csv
+from collections import defaultdict
 
 base = open('/var/tmp/uat-mem-attrib.latest').read().strip()
-print('OUT=', base)
-
 sums = list(csv.DictReader(open(base + '/sums.csv')))
-print('samples=', len(sums), ' first=', sums[0]['time'], ' last=', sums[-1]['time'])
-
-print('\n--- last 5 sums ---')
-for r in sums[-5:]:
-    tot = float(r['mem_total_mb'])
-    av = float(r['mem_available_mb'])
-    print(f"{r['time']}  used={r['mem_used_mb']} MiB  available={r['mem_available_mb']} MiB  "
-          f"MemoryUsage={(tot-av)/tot*100:.2f}%  "
-          f"JavaPSS={float(r['java_pss_kb'])/1024:.1f} MiB")
-
-a, b = sums[0], sums[-1]
-print('\n--- overall first -> last ---')
-print(f"used {a['mem_used_mb']} -> {b['mem_used_mb']} MiB  "
-      f"({int(b['mem_used_mb'])-int(a['mem_used_mb']):+d})")
-print(f"available {a['mem_available_mb']} -> {b['mem_available_mb']} MiB  "
-      f"({int(b['mem_available_mb'])-int(a['mem_available_mb']):+d})")
-print(f"JavaPSS {float(a['java_pss_kb'])/1024:.1f} -> {float(b['java_pss_kb'])/1024:.1f} MiB  "
-      f"({(float(b['java_pss_kb'])-float(a['java_pss_kb']))/1024:+.1f})")
-
 rows = list(csv.DictReader(open(base + '/java.csv')))
-by = {}
+
+pids = []
+progs = {}
 for r in rows:
-    by.setdefault(r['pid'], []).append(r)
+    p = r['pid']
+    if p not in progs:
+        progs[p] = r['java_class']
+        pids.append(p)
 
-first_total_pss = float(a['java_pss_kb'])
-last_total_pss = float(b['java_pss_kb'])
-total_dp = (last_total_pss - first_total_pss) / 1024
+by = defaultdict(dict)
+for r in rows:
+    by[r['time']][r['pid']] = r
 
-print('\n--- per-JVM: first -> last ---')
-out = []
-for pid, rs in by.items():
+times = sorted(by)
+a, b = sums[0], sums[-1]
+tot = float(b['mem_total_mb'])
+av = float(b['mem_available_mb'])
+
+lines = []
+lines.append('# UAT — Java 程式 RSS 時間序列（最新）')
+lines.append('')
+lines.append(f'- **來源**：`{base}/java.csv`')
+lines.append(f'- **samples**：{len(sums)}')
+lines.append(f"- **first**：{sums[0]['time']}")
+lines.append(f"- **last**：{sums[-1]['time']}")
+lines.append('- **單位**：RSS（MiB）= `rss_kb ÷ 1024`，四捨五入至 1 位小數')
+lines.append('')
+lines.append('## 最新 summary（first → last）')
+lines.append('')
+lines.append(f"- used：{a['mem_used_mb']} → {b['mem_used_mb']} MiB（{int(b['mem_used_mb'])-int(a['mem_used_mb']):+d}）")
+lines.append(f"- available：{a['mem_available_mb']} → {b['mem_available_mb']} MiB（{int(b['mem_available_mb'])-int(a['mem_available_mb']):+d}）")
+lines.append(f"- Java PSS：{float(a['java_pss_kb'])/1024:.1f} → {float(b['java_pss_kb'])/1024:.1f} MiB（{(float(b['java_pss_kb'])-float(a['java_pss_kb']))/1024:+.1f}）")
+lines.append(f'- 最新 Memory Usage（約）：**{(tot-av)/tot*100:.2f}%**')
+lines.append('')
+lines.append('## 最新 per-JVM（first → last）')
+lines.append('')
+lines.append('| 程式 | PID | first RSS MiB | last RSS MiB | ΔRSS MiB | first Old% | last Old% |')
+lines.append('|---|---:|---:|---:|---:|---:|---:|')
+for p in pids:
+    rs = [r for r in rows if r['pid'] == p]
     f, l = rs[0], rs[-1]
-    dp = (float(l['pss_kb']) - float(f['pss_kb'])) / 1024
+    nm = progs[p].split('.')[-1]
     dr = (float(l['rss_kb']) - float(f['rss_kb'])) / 1024
-    out.append((dp, dr, pid, l['java_class'],
-                float(f['rss_kb'])/1024, float(l['rss_kb'])/1024,
-                float(f['pss_kb'])/1024, float(l['pss_kb'])/1024,
-                f['old_pct'], l['old_pct']))
-for dp, dr, pid, cls, r0, r1, p0, p1, o0, o1 in sorted(out, reverse=True):
-    share = (dp / total_dp * 100) if total_dp else 0
-    print(f"{cls.split('.')[-1]:28s} pid {pid:6s} "
-          f"RSS {r0:7.1f}->{r1:7.1f} MiB | dPSS {dp:+7.1f} MiB ({share:4.1f}%) | "
-          f"PSS {p0:7.1f}->{p1:7.1f} MiB | Old {o0}->{o1}%")
+    lines.append(f"| {nm} | {p} | {float(f['rss_kb'])/1024:.1f} | {float(l['rss_kb'])/1024:.1f} | {dr:+.1f} | {f['old_pct']} | {l['old_pct']} |")
 
-if len(sums) > 1:
-    prevts, lastts = sums[-2]['time'], sums[-1]['time']
-    prev = {r['pid']: r for r in rows if r['time'] == prevts}
-    print(f'\n--- last 30min delta: {prevts} -> {lastts} (PSS MiB) ---')
-    res = []
-    for r in rows:
-        if r['time'] != lastts:
-            continue
-        q = prev.get(r['pid'])
-        if q:
-            res.append(((float(r['pss_kb'])-float(q['pss_kb']))/1024,
-                        r['java_class'].split('.')[-1], r['pid']))
-    for d, cls, pid in sorted(res, reverse=True):
-        print(f"{cls:28s} pid {pid:6s} dPSS {d:+6.1f} MiB")
+lines.append('')
+lines.append('## RSS 時間序列（MiB）')
+lines.append('')
+header = ['時間'] + [f"{progs[p].split('.')[-1]} ({p})" for p in pids]
+lines.append('| ' + ' | '.join(header) + ' |')
+lines.append('|' + '|'.join(['---'] * len(header)) + '|')
+for t in times:
+    vals = []
+    for p in pids:
+        r = by[t].get(p)
+        vals.append(f"{float(r['rss_kb'])/1024:.1f}" if r else '')
+    lines.append('| ' + t + ' | ' + ' | '.join(vals) + ' |')
+
+lines.append('')
+lines.append('> 空白格 = 該 process 在那個時點未出現。後期新增的 `genRSS` 會在後段 sample 才有數。')
+
+out = '/var/tmp/uat-java-rss-timeseries-latest.md'
+open(out, 'w').write('\n'.join(lines) + '\n')
+print('WROTE', out)
+print('samples=', len(sums), 'first=', sums[0]['time'], 'last=', sums[-1]['time'])
+print('rows=', len(times), 'programs=', len(pids))
 PY
 P=$(/usr/local/bisheng-jdk-21.0.12/bin/jcmd -l | awk '$2=="com.bes.enterprise.startup.ASMain" {print $1; exit}')
 echo "ASMain PID=$P"
