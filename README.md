@@ -23,9 +23,8 @@ done | sort -k3 -nr | head -n 15
 
 
 
+pgrep -af updateTodayPR
 
-OUT=$(cat /var/tmp/uat-mem-attrib.latest)
-cut -d, -f2,3 "$OUT/java.csv" | sort -u
 #count obj
 /usr/local/bisheng-jdk-21.0.12/bin/jcmd 2977 GC.class_histogram -all=true | grep -Ei 'java\.sql\.DriverInfo|com\.mysql\.cj\.jdbc\.Driver'
 
