@@ -1,1 +1,4 @@
-grep -nE ' (ERROR|FATAL) |OutOfMemoryError|Caused by:|Exception' /opt/batchjobs/log/genRSS.sh.log | head -n 50
+date; free -m
+pcs status --full | grep -E '^ *\* (broadcast|ftpmain)'
+jcmd -l | grep -E 'updateTodayPR|ftpmainV2'
+ps -eo pid,rss,%mem,etimes,args --sort=-rss | head -n 20 | cut -c1-240
