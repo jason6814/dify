@@ -1,4 +1,6 @@
-date; free -m
-pcs status --full | grep -E '^ *\* (broadcast|ftpmain)'
-jcmd -l | grep -E 'updateTodayPR|ftpmainV2'
-ps -eo pid,rss,%mem,etimes,args --sort=-rss | head -n 20 | cut -c1-240
+JCMD=/usr/local/bisheng-jdk-21.0.12/bin/jcmd
+JSTAT=/usr/local/bisheng-jdk-21.0.12/bin/jstat
+
+$JCMD 4795 GC.class_histogram | head -n 30
+$JCMD 4795 GC.class_histogram | grep -Ei 'DriverInfo|mysql\.cj\.jdbc\.Driver' | head
+$JSTAT -gc 4795 1000 5
