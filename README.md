@@ -24,7 +24,8 @@ done | sort -k3 -nr | head -n 15
 
 
 
-
+OUT=$(cat /var/tmp/uat-mem-attrib.latest)
+cut -d, -f2,3 "$OUT/java.csv" | sort -u
 
 
 
