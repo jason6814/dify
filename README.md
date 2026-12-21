@@ -1,3 +1,5 @@
+pcs config | grep -A3 -E 'broadcast|ftpmain'
+
 leak:
 TOTAL=$(free -m | awk 'NR==2{print $2}')
 ps -eo pid,rss=,args= | grep -E '[u]pdateTodayPR|[f]tpmainV2' | \
@@ -20,6 +22,7 @@ $JCMD -l | while read -r p cls rest; do
   usr=$(ps -o user= -p "$p" | tr -d ' ')
   [ -n "$rss" ] && printf "%s %-10s %8.1f MiB %5s %s\n" "$p" "$usr" "$(awk -v r=$rss 'BEGIN{print r/1024}')" "$pm" "$cls"
 done | sort -k3 -nr | head -n 15
+
 
 
 
