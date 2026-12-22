@@ -1,106 +1,64 @@
-#!/usr/bin/env bash
-# UAT memory-attribution sampler — one-shot, for cron (every 30 minutes, no end date).
-# Derived from uat-mem-attrib.sh. It runs once and exits; the cron schedule provides the interval.
-#
-# Install on UAT active/standby interface nodes as root:
-#   install -m 0755 uat-mem-attrib-once.sh /usr/local/sbin/uat-mem-attrib-once.sh
-#
-# Cron (/etc/cron.d/uat-mem-attrib):
-#   SHELL=/bin/bash
-#   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-#   */30 * * * * root /usr/local/sbin/uat-mem-attrib-once.sh >> /var/tmp/uat-mem-attrib-cron.log 2>&1
-#
-# Output (per host; hostname is part of the directory):
-#   /var/tmp/uat-mem-attrib-continuous-<host>/sums.csv
-#   /var/tmp/uat-mem-attrib-continuous-<host>/java.csv
-#   /var/tmp/uat-mem-attrib-continuous-<host>/snapshot_<timestamp>.txt
-#   /var/tmp/uat-mem-attrib-continuous-<host>/run.log
-export LC_ALL=C
+明白：**只裝在 UAT INT01，INT02 不裝、不跑**；script 位置跟你上次一樣放 `/tmp`。
 
-JCMD=${JCMD:-/usr/local/bisheng-jdk-21.0.12/bin/jcmd}
-JSTAT=${JSTAT:-/usr/local/bisheng-jdk-21.0.12/bin/jstat}
-HOST=$(hostname -s)
-OUT=${OUT:-/var/tmp/uat-mem-attrib-continuous-${HOST}}
-LOCK=${LOCK:-/var/tmp/uat-mem-attrib-continuous-${HOST}.lock}
+[uat-mem-attrib-once.sh](C:/Projects/ISD/Doc/_agent/work/2026-12-19-gnmisprdint01-memory-triage/uat-mem-attrib-once.sh)
 
-if [ "$(id -u)" != "0" ]; then
-  echo "Please run as root." >&2
-  exit 1
-fi
-if [ ! -x "$JCMD" ] || [ ! -x "$JSTAT" ]; then
-  echo "jcmd/jstat not found at $JCMD / $JSTAT" >&2
-  exit 1
-fi
+## 1. 在 INT01 放到 `/tmp`
 
-mkdir -p "$OUT" || exit 1
+將上面個 script upload 去：
 
-# Prevent overlapping runs (two cron invocations or a manual run).
-if command -v flock >/dev/null 2>&1; then
-  exec 9>"$LOCK"
-  flock -n 9 || { echo "$(date '+%F %T') previous sampler still running; skip"; exit 0; }
-fi
+```text
+/tmp/uat-mem-attrib.sh
+```
 
-# Create headers only once; subsequent runs append.
-if [ ! -s "$OUT/java.csv" ]; then
-  echo "time,pid,java_class,rss_kb,pss_kb,old_pct,ygc,fgc,gct_s,heap_used_kb,heap_total_kb" > "$OUT/java.csv"
-fi
-if [ ! -s "$OUT/sums.csv" ]; then
-  echo "time,mem_total_mb,mem_used_mb,mem_available_mb,buff_cache_mb,java_rss_kb,java_pss_kb" > "$OUT/sums.csv"
-fi
+權限：
 
-TS=$(date '+%Y-%m-%d %H:%M:%S')
-FTS=$(date '+%Y%m%d-%H%M%S')
-SNAP="$OUT/snapshot_${FTS}.txt"
+```bash
+chmod 755 /tmp/uat-mem-attrib.sh
+```
 
-{
-  echo "=== time=$TS host=$HOST ==="
-  uptime
-  free -m
-  grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached|SReclaimable|SUnreclaim|Shmem|Slab|PageTables|KernelStack):' /proc/meminfo
-  echo '--- jcmd -l ---'
-  "$JCMD" -l 2>/dev/null
-  echo '--- top 30 processes by RSS ---'
-  ps -eo pid,ppid,user,rss,%mem,etimes,args --sort=-rss | head -n 30 | cut -c1-240
-} > "$SNAP"
+如果係 Windows 上載後出現 CRLF：
 
-MAP=$("$JCMD" -l 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {print $1"|"$2}')
-RSS_SUM=0
-PSS_SUM=0
+```bash
+sed -i 's/\r$//' /tmp/uat-mem-attrib.sh
+```
 
-for p in $(pgrep -x java); do
-  name=$(printf '%s\n' "$MAP" | awk -F'|' -v p="$p" '$1==p {print $2; exit}')
-  [ -z "$name" ] && name="unknown"
+## 2. 手動試跑一次
 
-  rss=$(ps -o rss= -p "$p" 2>/dev/null | tr -d ' ')
-  rss=${rss:-0}
-  pss=$(awk '/^Pss:/{print $2}' "/proc/$p/smaps_rollup" 2>/dev/null)
-  pss=${pss:-0}
+```bash
+/tmp/uat-mem-attrib.sh
+OUT=/var/tmp/uat-mem-attrib-continuous-ISDGNMTZINT01
+tail -n 3 "$OUT/sums.csv"
+head -n 2 "$OUT/java.csv"
+```
 
-  line=$("$JSTAT" -gcutil "$p" 1000 1 2>/dev/null | tail -n 1)
-  O=$(printf '%s\n' "$line" | awk '{print $4}')
-  YGC=$(printf '%s\n' "$line" | awk '{print $7}')
-  FGC=$(printf '%s\n' "$line" | awk '{print $9}')
-  GCT=$(printf '%s\n' "$line" | awk '{print $13}')
+應該見到 `sums.csv` 多一行，之後 cron 每次都會 append。
 
-  heap=$("$JCMD" "$p" GC.heap_info 2>/dev/null | grep -m1 'garbage-first heap')
-  read -r hkused hktotal <<EOF
-$(printf '%s\n' "$heap" | awk '{for(i=1;i<=NF;i++){if($i=="total"){t=$(i+1);gsub(/[^0-9]/,"",t)} if($i=="used"){u=$(i+1);gsub(/[^0-9]/,"",u)}} print u, t}')
+## 3. 只在 INT01 設定 cron
+
+```bash
+cat >/etc/cron.d/uat-mem-attrib <<'EOF'
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/30 * * * * root /bin/bash /tmp/uat-mem-attrib.sh >> /var/tmp/uat-mem-attrib-cron.log 2>&1
 EOF
-  hkused=${hkused:-0}
-  hktotal=${hktotal:-0}
+chmod 644 /etc/cron.d/uat-mem-attrib
+```
 
-  echo "$TS,$p,$name,$rss,$pss,${O:-},${YGC:-},${FGC:-},${GCT:-},$hkused,$hktotal" >> "$OUT/java.csv"
-  RSS_SUM=$(( RSS_SUM + rss ))
-  PSS_SUM=$(( PSS_SUM + pss ))
+呢個會由即刻起，每小時 **:00** 同 **:30** 各跑一次，無結束日期。
 
-  {
-    echo "--- $name PID $p RSS=${rss}kB PSS=${pss}kB old=${O:-}% YGC=${YGC:-} FGC=${FGC:-} GCT=${GCT:-}s heapUsed=${hkused}kB heapTotal=${hktotal}kB ---"
-    echo "    $heap"
-  } >> "$SNAP"
-done
+## 4. 驗證
 
-free -m | awk -v ts="$TS" -v rs="$RSS_SUM" -v ps="$PSS_SUM" \
-  'NR==2{printf "%s,%s,%s,%s,%s,%s,%s\n", ts,$2,$3,$7,$6,rs,ps}' >> "$OUT/sums.csv"
+```bash
+systemctl is-active crond
+cat /etc/cron.d/uat-mem-attrib
+tail -n 3 /var/tmp/uat-mem-attrib-continuous-ISDGNMTZINT01/sums.csv
+tail -n 5 /var/tmp/uat-mem-attrib-continuous-ISDGNMTZINT01/run.log
+```
 
-echo "[$TS] sample done; java rss=${RSS_SUM}kB pss=${PSS_SUM}kB -> $OUT" >> "$OUT/run.log"
-echo "[$TS] sample done; java rss=${RSS_SUM}kB pss=${PSS_SUM}kB"
+## 5. 要停止
+
+```bash
+rm -f /etc/cron.d/uat-mem-attrib
+```
+
+**注意：** 因為你指定只在 INT01 跑，一旦 INT01 reboot／failover 去 INT02，monitor 亦會停；呢個係你要求嘅範圍。INT02 唔需要裝 cron。
