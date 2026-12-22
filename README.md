@@ -1,36 +1,41 @@
-Script 其實跑成功咗（有 `sample done; java rss=...`），所以資料一定寫咗去某個目錄，只係唔係你打嘅嗰個 path。
-
-先搵返實際目錄：
-
-```bash
-ls -ld /var/tmp/uat-mem-attrib-continuous* 2>/dev/null
-find /var/tmp -maxdepth 2 -name sums.csv -mmin -15 -ls
-hostname -s
-env | grep '^OUT='
-```
-
-最有機會係目錄名同你假設唔同（例如 `hostname -s` 出咗 FQDN，或者之前 shell 有 exported `OUT`）。
-
-我已經更新 script：跑完會多印一行：
+**而家已經見到目錄同 `sums.csv` 存在：**
 
 ```text
-OUT=/var/tmp/uat-mem-attrib-continuous-...
+/var/tmp/uat-mem-attrib-continuous-ISDGNMTZINT01/
+/var/tmp/uat-mem-attrib-continuous-ISDGNMTZINT01/sums.csv   (139 bytes, 15:59)
 ```
 
-所以你重新上載最新版 [uat-mem-attrib-once.sh](C:/Projects/ISD/Doc/_agent/work/2026-12-19-gnmisprdint01-memory-triage/uat-mem-attrib-once.sh) 到 `/tmp/uat-mem-attrib.sh`，做：
+`hostname -s` = `ISDGNMTZINT01`，所以 script 寫入嘅路徑係正確。之前 `tail` 話冇檔，可能係路徑打錯字（或當時的命令時序）；唔使再懷疑。`OUT` 只係 shell 變數，冇 `export` 時 `env | grep '^OUT='` 見不到係正常。
+
+現在直接睇：
 
 ```bash
-sed -i 's/\r$//' /tmp/uat-mem-attrib.sh
-chmod 755 /tmp/uat-mem-attrib.sh
-unset OUT
-/tmp/uat-mem-attrib.sh
-```
-
-最後一行 `OUT=...` 就係真正目錄。之後由嗰個目錄睇：
-
-```bash
+OUT=/var/tmp/uat-mem-attrib-continuous-ISDGNMTZINT01
 tail -n 3 "$OUT/sums.csv"
 head -n 2 "$OUT/java.csv"
 ```
 
-如果 `ls -ld /var/tmp/uat-mem-attrib-continuous*` 完全冇 output，將上面 `find` 同 `hostname -s` 嘅 output 貼返俾我，我再幫你睇。
+應該見到 `2026-12-22 15:59:31` 嗰行。
+
+## 下一步：裝 cron（只喺 INT01）
+
+```bash
+cat >/etc/cron.d/uat-mem-attrib <<'EOF'
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/30 * * * * root /bin/bash /tmp/uat-mem-attrib.sh >> /var/tmp/uat-mem-attrib-cron.log 2>&1
+EOF
+chmod 644 /etc/cron.d/uat-mem-attrib
+systemctl is-active crond
+```
+
+之後等下一個 **:00 / :30**：
+
+```bash
+tail -n 3 "$OUT/sums.csv"
+tail -n 5 "$OUT/run.log"
+```
+
+應該會多咗一行新時間。**INT02 不用安裝。**
+
+（我已經加咗 script 最後會印 `OUT=...`；如果冇重新上載都唔影響 cron 運作，下次有需要再上載新版即可。）
