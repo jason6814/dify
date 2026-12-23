@@ -1,59 +1,51 @@
-## 目前结论
+## 本轮结果：又排除了几项
 
-**已排除的：**
+| 检查 | 结果 | 结论 |
+|---|---|---|
+| `df -h` | `/dev/vdb1` 492G，已用 69G（15%），可用 401G | **磁盘没满** |
+| `df -i` | inode 使用 1% | **inode 没满** |
+| `du -xh --max-depth=2` | Logstash 总计 873M（jdk 308M、vendor 278M、plugins 233M…），logs 小到没进前 20 | 没有隐藏的大日志目录 |
+| appender name | `plain_rolling`、`plain_console`、`json_rolling`、`json_console` | **与 rootLogger 引用一致（默认 plain 时）** |
+| `lsattr` | 只有 `e`（extent） | 文件可写，无 immutable |
+| `getenforce` | Disabled | 不是 SELinux |
+| `find ... -newermt '2026-12-21 09:20:00'` | 无输出 | 确认 12-21 09:20 起没有任何新日志文件 |
 
-- `logstash.yml` 没有设置 `log.level` / `log.format`（默认 info / plain），环境变量也没有覆盖，**不是级别问题**。
-- 进程 4567 状态 `Sl`，API `http://127.0.0.1:9600` 返回 **green**，版本 7.17.29 → 进程存活且正常。
-- `log4j2.properties`（12-18 11:19）和 `logstash.yml`（2025-06-18）的修改时间都**早于**进程启动（12-21 09:20:01），不是"改完配置没重启"。
-- 之前邮件说的"12-21 23:34 启动"与实机 `ps` 不符，应以 **12-21 09:20:01** 为准；你上一条 `find -newermt '2026-12-21 23:00'` 漏掉了 09:20–23:00 这段。
+所以：磁盘、inode、SELinux、文件属性、appender 命名都没问题。**剩下最关键的怀疑：运行中的 JVM 是否真的打开了日志文件句柄 —— 尤其是文件是否被删除/轮转过，而进程还在往 `deleted inode` 里写。**
 
-**仍未解释：** 进程健康，但 12-18 之后日志文件再没被写过。`stdout/stderr` 都是 `/dev/null`，所以 Log4j 的初始化报错也被吞掉了。
+## 请马上跑这 3 组命令
 
-## 请接着跑这 4 项检查（按优先级）
-
-**1. 磁盘/inode 是否满 —— 还没查过，这是"进程正常但不写日志"最常见的原因：**
-
-```bash
-df -h /opt/cloud/logstash/logs
-df -i /opt/cloud/logstash/logs
-du -xh --max-depth=2 /opt/cloud/logstash | sort -rh | head -20
-```
-
-若 `Use%` 或 inode 为 100%，RollingFile appender 写不进去，但 API 仍会显示 green。
-
-**2. appender 名字和 rootLogger 引用是否匹配：**
+**1）查日志文件句柄（含 deleted）—— 最重要**
 
 ```bash
-grep -nE '^appender\.(rolling|json_rolling|console|json_console)\.name' \
-  /opt/cloud/logstash/config/log4j2.properties
-grep -nE '^rootLogger\.appenderRef' \
-  /opt/cloud/logstash/config/log4j2.properties
+ls -l /proc/4567/fd | grep -E '/opt/cloud/logstash/logs/|\(deleted\)'
+lsof -p 4567 2>/dev/null | grep -Ei '\.log|logs/'
+lsof +L1 2>/dev/null | grep -i logstash
 ```
 
-引用写的是 `${sys:ls.log.format}_rolling` / `_console`，默认 plain 时必须有 `appender.rolling.name = plain_rolling`、`appender.console.name = plain_console`。名字对不上 → Log4j 报 "Could not find Appender"，但错误进了 `/dev/null`，症状正好就是你现在这样。
+- 出现 `... (deleted)` → 有人 `rm` 或轮转掉了文件，但进程仍持有旧 inode 在写：磁盘空间被 delete-but-open 占着、目录里却看不到增长。`lsof +L1` 会显示它的大小。这种要重启 Logstash 才恢复新文件。
+- 有指向 `/opt/cloud/logstash/logs/logstash-plain.log` 的句柄 → appender 是活的，继续查第 2 步。
+- **完全没有句柄 → RollingFile appender 在运行中的 JVM 里没生效**。
 
-**3. 运行中的 JVM 有没有真正打开日志文件**（之前的 grep 匹配到了 jar，需限定 logs 目录）：
+**2）看运行 JVM 实际拿到的 `ls.log.*` 属性**
 
 ```bash
-ls -l /proc/4567/fd | grep '/opt/cloud/logstash/logs/'
-tr '\0' ' ' < /proc/4567/cmdline; echo
+/opt/cloud/logstash/jdk/bin/jcmd 4567 VM.system_properties | grep -Ei '^ls\.|log4j|logging|log\.(level|format)'
+/opt/cloud/logstash/jdk/bin/jcmd 4567 VM.flags | tr ' ' '\n' | grep -Ei 'log4j|logging|log\.'
 ```
 
-正常应看到指向 `/opt/cloud/logstash/logs/logstash-plain.log` 的句柄；**没有输出 = 滚动 appender 在运行进程里没生效**。第二条顺便确认没有隐藏的 `--log.level` / `--log.format` 参数。
+期望看到 `ls.logs=/opt/cloud/logstash/logs`、`ls.log.format=plain`、`ls.log.level=info`。若缺失/写成了别的路径，或有 `-Dlog4j.configurationFile=...` 指向别的文件 → 就是根因。
 
-**4. 用正确的启动时间重搜最近日志文件：**
+**3）查是否有隐藏的 JVM/环境覆盖**
 
 ```bash
-find /opt/cloud/logstash -type f \( -name '*.log' -o -name '*.gz' \) \
-  -newermt '2026-12-21 09:20:00' -ls
-lsattr /opt/cloud/logstash/logs/logstash-plain.log
-getenforce 2>/dev/null
+tr '\0' '\n' < /proc/4567/environ | grep -Ei 'JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|LOG4J|LS_|LOGSTASH'
+grep -nE 'log4j|logging|log\.' /opt/cloud/logstash/config/jvm.options
 ```
 
-## 关于日志占多少磁盘
+`JAVA_TOOL_OPTIONS` 这类变量会往 JVM 注入参数但不出现在 `ps` 命令行里；`jvm.options` 里也可能有 `-Dlog4j.configurationFile` 把日志配置指到别处。
 
-- 目前 `/opt/cloud/logstash/logs` 只有约 **8K**、3 个文件，**没有任何 `.gz`/轮转文件**；不是日志占满盘，而是根本没在写。
-- 轮转配置本身正确：`RollingFile` + 每天 `TimeBasedTriggeringPolicy` + `SizeBasedTriggeringPolicy 100MB` + `.gz`。
-- 先按 1–3 找出"不写日志"的原因；恢复写入后再用 `du -sh /opt/cloud/logstash/logs`、`ls -lah /opt/cloud/logstash/logs` 看实际增长与轮转。
+## 顺带回答磁盘占用
+
+整个 `/opt/cloud/logstash` 只有 **873M**，logs 目录 **~8K**，没有任何轮转/`.gz` 文件。现在不是"日志占满盘"，而是日志根本没写进去。如果第 1 步发现 `(deleted)` 的日志句柄，那才是真正在占磁盘的"看不见的日志"，用 `lsof +L1` 就能看到大小。
 
 以上已记入 [F1-环境与服务器.md](C:\Projects\ISD\Doc\_agent\kb\FACTS\F1-环境与服务器.md) §10.47。
