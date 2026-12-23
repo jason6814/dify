@@ -1,11 +1,16 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Government News & Media Information System</title>
-</head>
-<body>
-<h1>Government News &amp; Media Information System</h1>
-<p>Sorry, the page you requested cannot be found.</p>
-</body>
-</html>
+curl -s http://localhost:9600/_node/settings?pretty | grep -i -B2 -A4 '"path"'
+# or, with jq:
+curl -s http://localhost:9600/_node/settings | jq '.settings.path.logs // .path.logs'
+
+# RPM/DEB install
+grep -n 'path.logs' /etc/logstash/logstash.yml
+# Tarball install (value is relative to LS_HOME if not absolute)
+grep -n 'path.logs' /usr/share/logstash/config/logstash.yml
+
+
+ps -ef | grep '[l]ogstash'          # look for --path.logs and --path.settings
+systemctl cat logstash              # or: cat /etc/default/logstash
+
+ls -lt /var/log/logstash/
+# typical: logstash-plain.log, logstash-json.log (+ rotated .log.YYYY-MM-DD)
+tail -f /var/log/logstash/logstash-plain.log
