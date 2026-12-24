@@ -1,18 +1,13 @@
-winget install --id GitHub.cli
-gh auth login -h github.com -p https -w
-gh auth setup-git
+$dir = "$env:USERPROFILE\Tools\gh"
+$zip = "$env:TEMP\gh.zip"
+Invoke-WebRequest 'https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip' -OutFile $zip
+Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+$gh = (Get-ChildItem $dir -Recurse -Filter gh.exe | Select-Object -First 1).FullName
+$env:Path = (Split-Path $gh) + ";" + $env:Path
 
-$dest = 'C:\SourceCodeJason'
-@(
-  'jason6814/GNMIS',
-  'Jeffrey-JIA-2050/Subscriber',
-  'jason6814/DipsApi',
-  'Jeffrey-JIA-2050/FTPUtils',
-  'Jeffrey-JIA-2050/PRwebservice',
-  'Jeffrey-JIA-2050/PRUtils',
-  'Jeffrey-JIA-2050/WebFeed_JavaFX',
-  'Jeffrey-JIA-2050/gnmis_webfeed',
-  'Jeffrey-JIA-2046/ISD-GNMIS-Migration'
-) | ForEach-Object {
-  gh repo clone $_ (Join-Path $dest ($_ -split '/')[1])
-}
+& $gh auth login -h github.com -p https -w
+& $gh auth setup-git
+
+
+& $gh auth status
+git ls-remote https://github.com/jason6814/GNMIS.git HEAD
