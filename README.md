@@ -1,13 +1,2 @@
-$dir = "$env:USERPROFILE\Tools\gh"
-$zip = "$env:TEMP\gh.zip"
-Invoke-WebRequest 'https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip' -OutFile $zip
-Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
-$gh = (Get-ChildItem $dir -Recurse -Filter gh.exe | Select-Object -First 1).FullName
-$env:Path = (Split-Path $gh) + ";" + $env:Path
-
-& $gh auth login -h github.com -p https -w
-& $gh auth setup-git
-
-
-& $gh auth status
-git ls-remote https://github.com/jason6814/GNMIS.git HEAD
+/usr/local/bisheng-jdk-21.0.12/bin/jstat -gcutil 1570374 1000 3
+/usr/local/bisheng-jdk-21.0.12/bin/jcmd 1570374 GC.heap_info | head -n 10
