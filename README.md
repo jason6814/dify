@@ -1,1 +1,1 @@
-tr '\0' ' ' < /proc/1570374/cmdline | grep -oE 'Fax(TD)?Client\.properties'
+jcmd 1570374 GC.heap_info | grep garbage-first
