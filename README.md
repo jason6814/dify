@@ -1,4 +1,1 @@
-free -m
-
-
-ps -o pid,rss,%mem,etime -p 1570374
+tr '\0' ' ' < /proc/1570374/cmdline | grep -oE 'Fax(TD)?Client\.properties'
